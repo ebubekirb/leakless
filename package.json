@@ -4,6 +4,15 @@
   "description": "Pre-execution secret leak guard for AI coding agents. Blocks Claude Code tool calls that would write secrets to disk or run them in commands.",
   "type": "module",
   "license": "MIT",
+  "author": "ebubekirb (https://github.com/ebubekirb)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ebubekirb/leakless.git"
+  },
+  "homepage": "https://github.com/ebubekirb/leakless#readme",
+  "bugs": {
+    "url": "https://github.com/ebubekirb/leakless/issues"
+  },
   "keywords": [
     "claude-code",
     "hooks",
