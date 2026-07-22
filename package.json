@@ -1,0 +1,35 @@
+{
+  "name": "leakless",
+  "version": "0.1.0",
+  "description": "Pre-execution secret leak guard for AI coding agents. Blocks Claude Code tool calls that would write secrets to disk or run them in commands.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "hooks",
+    "secrets",
+    "security",
+    "secret-scanning",
+    "ai-agents"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "leakless": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test \"dist/test/*.test.js\"",
+    "prepublishOnly": "npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.5.0"
+  }
+}
