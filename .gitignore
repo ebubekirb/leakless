@@ -1,3 +1,4 @@
 node_modules/
-dist/
 *.tgz
+# NOTE: dist/ is committed on purpose — the Claude Code plugin runs the
+# compiled hook directly from the repo, without an npm install step.
