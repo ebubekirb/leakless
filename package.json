@@ -1,6 +1,6 @@
 {
   "name": "leakless",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pre-execution secret leak guard for AI coding agents. Blocks Claude Code tool calls that would write secrets to disk or run them in commands.",
   "type": "module",
   "license": "MIT",

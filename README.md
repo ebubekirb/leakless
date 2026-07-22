@@ -122,6 +122,25 @@ Suppression layers keep noise down:
 Blocked-call messages never echo the secret back; values are redacted to a
 4-character prefix.
 
+## Beyond patterns (v0.2)
+
+- **Known-secret fingerprinting** (`known-secret` rule): values from your
+  real secret files (`.env`, `.env.local`, …) are matched literally — and
+  in base64, hex and URL-encoded form — against everything the agent
+  writes or runs. Format-independent, zero false positives, and it
+  defeats the "encode it first" bypass. Nothing is stored or uploaded:
+  sources are re-read locally on each check.
+- **Dangerous-command guard** (`dangerous-command` rule): `rm -rf /`,
+  `curl | sh`, force pushes, `chmod 777`, `dd of=/dev/…`, `mkfs`, fork
+  bombs, SQL `DROP`. Defaults to `ask`, so you confirm instead of being
+  hard-blocked.
+- **Per-rule actions**: any rule can be set to `block`, `ask` (Claude
+  Code shows a confirmation prompt), `warn` (audit only) or `off` via
+  `rules` in the config.
+- **Flight recorder**: every hook decision is appended to
+  `.leakless/audit.jsonl`; `npx leakless report` summarizes what the
+  agent tried and what was stopped. Local only, like everything else.
+
 ## Configuration
 
 `.leakless/config.json` — all fields optional, defaults shown:
@@ -132,7 +151,14 @@ Blocked-call messages never echo the secret back; values are redacted to a
   "scanBashCommands": true,
   "exclude": ["**/node_modules/**", "**/.git/**", ".leakless/**"],
   "allowlist": [],
-  "entropy": { "threshold": 4.0, "minLength": 20 }
+  "entropy": { "threshold": 4.0, "minLength": 20 },
+  "secretSources": [".env", ".env.local", ".env.development", ".env.production"],
+  "audit": true,
+  "rules": {
+    "secret-scan": "block",
+    "known-secret": "block",
+    "dangerous-command": "ask"
+  }
 }
 ```
 

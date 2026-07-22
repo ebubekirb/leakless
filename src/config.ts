@@ -14,6 +14,13 @@ export const DEFAULT_CONFIG: LeaklessConfig = {
     threshold: 4.0,
     minLength: 20,
   },
+  secretSources: [".env", ".env.local", ".env.development", ".env.production"],
+  audit: true,
+  rules: {
+    "secret-scan": "block",
+    "known-secret": "block",
+    "dangerous-command": "ask",
+  },
 };
 
 /**
@@ -43,6 +50,11 @@ export function loadConfig(projectDir: string): LeaklessConfig {
       threshold: user.entropy?.threshold ?? DEFAULT_CONFIG.entropy.threshold,
       minLength: user.entropy?.minLength ?? DEFAULT_CONFIG.entropy.minLength,
     },
+    secretSources: Array.isArray(user.secretSources)
+      ? user.secretSources
+      : DEFAULT_CONFIG.secretSources,
+    audit: user.audit ?? DEFAULT_CONFIG.audit,
+    rules: { ...DEFAULT_CONFIG.rules, ...(user.rules ?? {}) },
   };
 }
 

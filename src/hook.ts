@@ -3,18 +3,25 @@
  *
  * Claude Code pipes a JSON payload on stdin describing the tool call that
  * is ABOUT to happen. We extract the text that would hit disk (or the
- * shell), run all registered rules, and:
- *   - exit 0  → tool call proceeds silently
- *   - exit 2  → tool call is BLOCKED; stderr is fed back to Claude
+ * shell), run all registered rules, and act on the strongest configured
+ * action among the findings:
+ *   - block → exit 2; stderr is fed back to Claude, the call is denied
+ *   - ask   → exit 0 with a JSON permissionDecision:"ask" payload, so
+ *             Claude Code shows the user a confirmation prompt
+ *   - warn  → allowed, but recorded in the audit log
+ *
+ * Every decision (including plain allows) is appended to the local
+ * flight recorder (.leakless/audit.jsonl) unless audit is disabled.
  *
  * Design decision: fail-open. If the payload is malformed or anything
  * throws, we allow the call — a broken guard must not brick the user's
  * whole workflow. leakless is an early-warning layer, not the only line
  * of defense.
  */
-import type { Finding, ScanTarget } from "./types.js";
+import type { Finding, RuleAction, ScanTarget } from "./types.js";
 import { isExcluded, loadConfig } from "./config.js";
 import { RULES } from "./rules/index.js";
+import { appendAudit } from "./audit.js";
 
 interface HookPayload {
   tool_name?: string;
@@ -32,30 +39,41 @@ export function extractTargets(
 
   switch (toolName) {
     case "Write":
-      return [{ text: str(toolInput["content"]), source: filePath, filePath }];
+      return [
+        { text: str(toolInput["content"]), source: filePath, filePath, kind: "file" },
+      ];
     case "Edit":
-      return [{ text: str(toolInput["new_string"]), source: filePath, filePath }];
+      return [
+        { text: str(toolInput["new_string"]), source: filePath, filePath, kind: "file" },
+      ];
     case "MultiEdit": {
       const edits = Array.isArray(toolInput["edits"]) ? toolInput["edits"] : [];
       return edits.map((e: unknown) => ({
         text: str((e as Record<string, unknown>)?.["new_string"]),
         source: filePath,
         filePath,
+        kind: "file" as const,
       }));
     }
     case "NotebookEdit":
-      return [{ text: str(toolInput["new_source"]), source: filePath, filePath }];
+      return [
+        { text: str(toolInput["new_source"]), source: filePath, filePath, kind: "file" },
+      ];
     case "Bash":
-      return [{ text: str(toolInput["command"]), source: "Bash command" }];
+      return [{ text: str(toolInput["command"]), source: "Bash command", kind: "command" }];
     default:
       return [];
   }
 }
 
 export interface HookResult {
+  decision: "allow" | "deny" | "ask" | "warn";
+  /** Convenience: decision === "deny". */
   block: boolean;
   message?: string;
 }
+
+const ALLOW: HookResult = { decision: "allow", block: false };
 
 /** Pure core, exported for tests: payload JSON in, verdict out. */
 export function runHook(input: string, projectDirOverride?: string): HookResult {
@@ -63,7 +81,7 @@ export function runHook(input: string, projectDirOverride?: string): HookResult 
   try {
     payload = JSON.parse(input) as HookPayload;
   } catch {
-    return { block: false }; // fail-open on malformed input
+    return ALLOW; // fail-open on malformed input
   }
 
   const toolName = payload.tool_name ?? "";
@@ -75,39 +93,100 @@ export function runHook(input: string, projectDirOverride?: string): HookResult 
     process.cwd();
 
   const config = loadConfig(projectDir);
-  if (!config.enabled) return { block: false };
-  if (toolName === "Bash" && !config.scanBashCommands) return { block: false };
+  if (!config.enabled) return ALLOW;
+  if (toolName === "Bash" && !config.scanBashCommands) return ALLOW;
 
-  const findings: Finding[] = [];
-  for (const target of extractTargets(toolName, toolInput)) {
+  const grouped: Record<Exclude<RuleAction, "off">, Finding[]> = {
+    block: [],
+    ask: [],
+    warn: [],
+  };
+  const targets = extractTargets(toolName, toolInput);
+  for (const target of targets) {
     if (!target.text) continue;
     if (target.filePath && isExcluded(target.filePath, config, projectDir)) {
       continue;
     }
     for (const rule of RULES) {
-      findings.push(...rule.check(target, config));
+      const action = config.rules[rule.id] ?? "block";
+      if (action === "off") continue;
+      grouped[action].push(...rule.check(target, config, { projectDir }));
     }
   }
 
-  if (findings.length === 0) return { block: false };
-  return { block: true, message: formatMessage(toolName, findings) };
+  const all = [...grouped.block, ...grouped.ask, ...grouped.warn];
+  const decision: HookResult["decision"] =
+    grouped.block.length > 0
+      ? "deny"
+      : grouped.ask.length > 0
+        ? "ask"
+        : grouped.warn.length > 0
+          ? "warn"
+          : "allow";
+
+  if (config.audit) {
+    appendAudit(projectDir, {
+      ts: new Date().toISOString(),
+      tool: toolName,
+      source: targets[0]?.source ?? "",
+      decision,
+      findings: all.map((f) => ({
+        ruleId: f.ruleId,
+        patternId: f.patternId,
+        line: f.line,
+        snippet: f.snippet,
+      })),
+    });
+  }
+
+  if (decision === "allow") return ALLOW;
+  const relevant =
+    decision === "deny"
+      ? grouped.block
+      : decision === "ask"
+        ? grouped.ask
+        : grouped.warn;
+  return {
+    decision,
+    block: decision === "deny",
+    message: formatMessage(toolName, decision, relevant),
+  };
 }
 
-function formatMessage(toolName: string, findings: Finding[]): string {
+function formatMessage(
+  toolName: string,
+  decision: HookResult["decision"],
+  findings: Finding[],
+): string {
   const source = findings[0]?.source ?? "";
+  const verb =
+    decision === "deny"
+      ? "blocked"
+      : decision === "ask"
+        ? "wants confirmation for"
+        : "warns about";
   const lines = findings.map(
     (f) => `  line ${f.line}: ${f.description} -> "${f.snippet}" [${f.patternId}]`,
   );
+  const onlyCommands = findings.every((f) => f.ruleId === "dangerous-command");
+  const advice = onlyCommands
+    ? [
+        `This command matches a dangerous pattern. Review it carefully before`,
+        `proceeding, or tune "rules" in .leakless/config.json.`,
+      ]
+    : [
+        `Never write real secrets into files or commands. Reference them via`,
+        `environment variables (e.g. process.env.MY_KEY) or a secrets manager.`,
+        `If this is a false positive, add the value or a regex to "allowlist"`,
+        `in .leakless/config.json, or exclude the path via "exclude".`,
+      ];
   return [
-    `leakless blocked this ${toolName} call: potential secret detected.`,
+    `leakless ${verb} this ${toolName} call.`,
     ``,
     `Target: ${source}`,
     ...lines,
     ``,
-    `Never write real secrets into files or commands. Reference them via`,
-    `environment variables (e.g. process.env.MY_KEY) or a secrets manager.`,
-    `If this is a false positive, add the value or a regex to "allowlist"`,
-    `in .leakless/config.json, or exclude the path via "exclude".`,
+    ...advice,
   ].join("\n");
 }
 
@@ -123,9 +202,21 @@ export async function main(): Promise<void> {
   try {
     const input = await readStdin();
     const result = runHook(input);
-    if (result.block) {
+    if (result.decision === "deny") {
       process.stderr.write(result.message ?? "leakless: blocked");
       process.exit(2);
+    }
+    if (result.decision === "ask") {
+      process.stdout.write(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "ask",
+            permissionDecisionReason:
+              result.message ?? "leakless: confirmation required",
+          },
+        }),
+      );
     }
     process.exit(0);
   } catch {

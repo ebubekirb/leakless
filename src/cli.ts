@@ -23,7 +23,8 @@ import {
   isExcluded,
   loadConfig,
 } from "./config.js";
-import { scanTarget } from "./scanner/index.js";
+import { RULES } from "./rules/index.js";
+import { readAudit } from "./audit.js";
 import { main as hookMain } from "./hook.js";
 
 const HOOK_COMMAND = "npx --no-install leakless hook";
@@ -147,7 +148,12 @@ function scanFiles(paths: string[], projectDir: string): void {
       continue;
     }
     const text = buf.toString("utf8");
-    const findings = scanTarget({ text, source: path, filePath: path }, config);
+    const target = { text, source: path, filePath: path, kind: "file" as const };
+    const findings = RULES.flatMap((rule) =>
+      (config.rules[rule.id] ?? "block") === "off"
+        ? []
+        : rule.check(target, config, { projectDir }),
+    );
     for (const f of findings) {
       console.log(`${path}:${f.line}  ${f.description}  "${f.snippet}" [${f.patternId}]`);
     }
@@ -163,6 +169,41 @@ function scanFiles(paths: string[], projectDir: string): void {
     process.exit(1);
   }
   console.log("no secrets found.");
+}
+
+/** Flight-recorder summary: what did the agent try, what was stopped. */
+function report(projectDir: string): void {
+  const entries = readAudit(projectDir);
+  if (entries.length === 0) {
+    console.log("no audit entries yet (.leakless/audit.jsonl)");
+    return;
+  }
+  const byDecision: Record<string, number> = {};
+  const byRule: Record<string, number> = {};
+  for (const e of entries) {
+    byDecision[e.decision] = (byDecision[e.decision] ?? 0) + 1;
+    for (const f of e.findings) {
+      byRule[f.ruleId] = (byRule[f.ruleId] ?? 0) + 1;
+    }
+  }
+  console.log(`${entries.length} recorded tool calls since ${entries[0]!.ts}`);
+  for (const [decision, count] of Object.entries(byDecision)) {
+    console.log(`  ${decision}: ${count}`);
+  }
+  if (Object.keys(byRule).length > 0) {
+    console.log("findings by rule:");
+    for (const [rule, count] of Object.entries(byRule)) {
+      console.log(`  ${rule}: ${count}`);
+    }
+  }
+  const interventions = entries.filter((e) => e.decision !== "allow").slice(-10);
+  if (interventions.length > 0) {
+    console.log("\nlast interventions:");
+    for (const e of interventions) {
+      const what = e.findings[0]?.snippet ?? "";
+      console.log(`  ${e.ts}  ${e.decision.toUpperCase()}  ${e.tool}  ${e.source}  ${what}`);
+    }
+  }
 }
 
 const [, , command, ...rest] = process.argv;
@@ -181,6 +222,9 @@ switch (command) {
     }
     scanFiles(rest, process.cwd());
     break;
+  case "report":
+    report(process.cwd());
+    break;
   default:
     console.log(
       [
@@ -190,6 +234,7 @@ switch (command) {
         "  leakless init          install config and register the PreToolUse hook",
         "  leakless hook          run as a hook (reads Claude Code JSON on stdin)",
         "  leakless scan <paths>   scan files or directories recursively",
+        "  leakless report         summarize the flight-recorder audit log",
       ].join("\n"),
     );
     process.exit(command ? 1 : 0);

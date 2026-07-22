@@ -12,6 +12,8 @@ export interface ScanTarget {
   source: string;
   /** Set when the target is a file write; used for exclude matching. */
   filePath?: string;
+  /** What kind of tool call produced this target. */
+  kind?: "file" | "command";
 }
 
 /** A single suspected secret. */
@@ -33,6 +35,9 @@ export interface EntropyConfig {
   minLength: number;
 }
 
+/** What happens when a rule produces findings. */
+export type RuleAction = "block" | "ask" | "warn" | "off";
+
 export interface LeaklessConfig {
   enabled: boolean;
   /** Also scan Bash tool commands, not just file writes. */
@@ -42,14 +47,29 @@ export interface LeaklessConfig {
   /** Literal values or regexes (as strings) that are never flagged. */
   allowlist: string[];
   entropy: EntropyConfig;
+  /**
+   * Files whose values are fingerprinted as known secrets (relative to
+   * the project dir, KEY=VALUE format). The agent can never write these
+   * values — in any encoding — anywhere else.
+   */
+  secretSources: string[];
+  /** Append every hook decision to .leakless/audit.jsonl (flight recorder). */
+  audit: boolean;
+  /** Per-rule action; unlisted rules default to "block". */
+  rules: Record<string, RuleAction>;
+}
+
+/** Extra context handed to rules alongside the target. */
+export interface RuleContext {
+  projectDir: string;
 }
 
 /**
- * Plugin surface. v1 ships a single rule (secret-scan); future rules
- * implement this interface and get registered in rules/index.ts.
+ * Plugin surface. Rules implement this interface and get registered in
+ * rules/index.ts.
  */
 export interface Rule {
   id: string;
   description: string;
-  check(target: ScanTarget, config: LeaklessConfig): Finding[];
+  check(target: ScanTarget, config: LeaklessConfig, ctx: RuleContext): Finding[];
 }

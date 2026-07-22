@@ -47,7 +47,9 @@ describe("scan command (directory mode)", () => {
     assert.ok(!res.stdout.includes("node_modules"));
     assert.ok(!res.stdout.includes("img.bin"));
     assert.match(res.stdout, /skipped 1 binary\/large file/);
-    assert.match(res.stdout, /2 potential secret\(s\) found/);
+    // 3 findings: secret-scan on .env and leaky.txt, plus known-secret
+    // (the .env value is fingerprinted and spotted again in leaky.txt).
+    assert.match(res.stdout, /3 potential secret\(s\) found/);
   });
 
   test("clean directory exits 0", () => {
