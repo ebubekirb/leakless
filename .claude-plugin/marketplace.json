@@ -1,0 +1,18 @@
+{
+  "name": "leakless",
+  "owner": {
+    "name": "ebubekirb"
+  },
+  "description": "leakless — pre-execution secret guard for Claude Code",
+  "plugins": [
+    {
+      "name": "leakless",
+      "source": "./",
+      "description": "Blocks secrets from being written to files or shell commands before it happens. Known-secret fingerprinting, dangerous-command guard, local audit log. Zero config, zero telemetry.",
+      "version": "0.2.0",
+      "author": {
+        "name": "ebubekirb"
+      }
+    }
+  ]
+}

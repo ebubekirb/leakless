@@ -1,0 +1,21 @@
+{
+  "name": "leakless",
+  "displayName": "leakless",
+  "description": "Pre-execution secret guard: blocks Claude Code from writing your API keys, credentials or private keys to files or shell commands — before they ever touch disk. Includes known-secret fingerprinting, dangerous-command guard and a local audit log.",
+  "version": "0.2.0",
+  "author": {
+    "name": "ebubekirb"
+  },
+  "homepage": "https://github.com/ebubekirb/leakless#readme",
+  "repository": "https://github.com/ebubekirb/leakless",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "secrets",
+    "secret-scanning",
+    "hooks",
+    "credentials",
+    "guardrails"
+  ],
+  "defaultEnabled": true
+}

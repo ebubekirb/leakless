@@ -67,6 +67,21 @@ possible: the agent's tool-call boundary, before execution.
 
 ## Installation
 
+### Option A — Claude Code plugin (recommended)
+
+```
+/plugin marketplace add ebubekirb/leakless
+/plugin install leakless@leakless
+/reload-plugins
+```
+
+That's it — the hook ships inside the plugin, so there is nothing to
+configure and no npm install step. Protection is active for every
+project immediately; `.leakless/config.json` is optional and only needed
+to customize behavior.
+
+### Option B — npm package (per-project)
+
 ```bash
 # inside the project you use with Claude Code
 npx leakless init
