@@ -2,6 +2,7 @@ import type { Rule } from "../types.js";
 import { secretScanRule } from "./secret-scan.js";
 import { knownSecretRule } from "./known-secret.js";
 import { dangerousCommandRule } from "./dangerous-command.js";
+import { exfiltrationRule } from "./exfiltration.js";
 
 /**
  * Rule registry — the plugin point. Future rules get implemented as
@@ -12,4 +13,5 @@ export const RULES: Rule[] = [
   secretScanRule,
   knownSecretRule,
   dangerousCommandRule,
+  exfiltrationRule,
 ];
