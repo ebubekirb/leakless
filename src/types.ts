@@ -26,6 +26,12 @@ export interface Finding {
   /** Redacted preview of the matched value — never the full secret. */
   snippet: string;
   source: string;
+  /**
+   * When set, overrides the rule-level action for THIS finding — used by
+   * tiered rules (e.g. exfiltration) that emit both block and ask findings.
+   * Ignored when config pins the rule's action.
+   */
+  severity?: "block" | "ask" | "warn";
 }
 
 export interface EntropyConfig {
@@ -53,6 +59,17 @@ export interface LeaklessConfig {
    * values — in any encoding — anywhere else.
    */
   secretSources: string[];
+  /**
+   * Glob patterns for files whose content is sensitive when sent
+   * off-machine. Union with secretSources for exfiltration checks.
+   */
+  sensitiveFiles: string[];
+  /**
+   * Hosts treated as internal/safe (exact or dotted-suffix match), in
+   * addition to localhost and private ranges. Suppresses exfiltration
+   * findings for your own API hosts.
+   */
+  allowedHosts: string[];
   /** Append every hook decision to .leakless/audit.jsonl (flight recorder). */
   audit: boolean;
   /** Per-rule action; unlisted rules default to "block". */

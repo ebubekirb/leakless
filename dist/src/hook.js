@@ -67,10 +67,13 @@ export function runHook(input, projectDirOverride) {
             continue;
         }
         for (const rule of RULES) {
-            const action = config.rules[rule.id] ?? "block";
-            if (action === "off")
+            const configured = config.rules[rule.id];
+            if (configured === "off")
                 continue;
-            grouped[action].push(...rule.check(target, config, { projectDir }));
+            for (const f of rule.check(target, config, { projectDir })) {
+                const action = configured ?? f.severity ?? "block";
+                grouped[action].push(f);
+            }
         }
     }
     const all = [...grouped.block, ...grouped.ask, ...grouped.warn];
@@ -116,18 +119,25 @@ function formatMessage(toolName, decision, findings) {
             ? "wants confirmation for"
             : "warns about";
     const lines = findings.map((f) => `  line ${f.line}: ${f.description} -> "${f.snippet}" [${f.patternId}]`);
+    const onlyExfil = findings.every((f) => f.ruleId === "exfiltration");
     const onlyCommands = findings.every((f) => f.ruleId === "dangerous-command");
-    const advice = onlyCommands
+    const advice = onlyExfil
         ? [
-            `This command matches a dangerous pattern. Review it carefully before`,
-            `proceeding, or tune "rules" in .leakless/config.json.`,
+            `This command would send data to an external host. If it is`,
+            `intentional, add the host to "allowedHosts" or set`,
+            `"rules": { "exfiltration": "off" } in .leakless/config.json.`,
         ]
-        : [
-            `Never write real secrets into files or commands. Reference them via`,
-            `environment variables (e.g. process.env.MY_KEY) or a secrets manager.`,
-            `If this is a false positive, add the value or a regex to "allowlist"`,
-            `in .leakless/config.json, or exclude the path via "exclude".`,
-        ];
+        : onlyCommands
+            ? [
+                `This command matches a dangerous pattern. Review it carefully before`,
+                `proceeding, or tune "rules" in .leakless/config.json.`,
+            ]
+            : [
+                `Never write real secrets into files or commands. Reference them via`,
+                `environment variables (e.g. process.env.MY_KEY) or a secrets manager.`,
+                `If this is a false positive, add the value or a regex to "allowlist"`,
+                `in .leakless/config.json, or exclude the path via "exclude".`,
+            ];
     return [
         `leakless ${verb} this ${toolName} call.`,
         ``,
