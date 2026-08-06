@@ -15,6 +15,13 @@ export const DEFAULT_CONFIG: LeaklessConfig = {
     minLength: 20,
   },
   secretSources: [".env", ".env.local", ".env.development", ".env.production"],
+  sensitiveFiles: [
+    "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/*.keystore",
+    "**/*.jks", "**/id_rsa*", "**/id_ed25519*", "**/id_ecdsa*",
+    "**/.ssh/**", "**/.aws/**", "**/.config/gcloud/**", "**/.npmrc",
+    "**/.env*",
+  ],
+  allowedHosts: [],
   audit: true,
   rules: {
     "secret-scan": "block",
@@ -53,6 +60,12 @@ export function loadConfig(projectDir: string): LeaklessConfig {
     secretSources: Array.isArray(user.secretSources)
       ? user.secretSources
       : DEFAULT_CONFIG.secretSources,
+    sensitiveFiles: Array.isArray(user.sensitiveFiles)
+      ? user.sensitiveFiles
+      : DEFAULT_CONFIG.sensitiveFiles,
+    allowedHosts: Array.isArray(user.allowedHosts)
+      ? user.allowedHosts
+      : DEFAULT_CONFIG.allowedHosts,
     audit: user.audit ?? DEFAULT_CONFIG.audit,
     rules: { ...DEFAULT_CONFIG.rules, ...(user.rules ?? {}) },
   };

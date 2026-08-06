@@ -60,3 +60,24 @@ describe("loadConfig", () => {
     assert.deepEqual(loadConfig(dir), DEFAULT_CONFIG);
   });
 });
+
+describe("config: firewall fields", () => {
+  test("defaults include sensitiveFiles and allowedHosts", () => {
+    assert.ok(Array.isArray(DEFAULT_CONFIG.sensitiveFiles));
+    assert.ok(DEFAULT_CONFIG.sensitiveFiles.includes("**/.env*"));
+    assert.deepEqual(DEFAULT_CONFIG.allowedHosts, []);
+  });
+
+  test("user allowedHosts overrides default", () => {
+    const dir = mkdtempSync(join(tmpdir(), "leakless-cfg-"));
+    mkdirSync(join(dir, ".leakless"));
+    writeFileSync(
+      join(dir, ".leakless", "config.json"),
+      JSON.stringify({ allowedHosts: ["acme.com"] }),
+    );
+    const cfg = loadConfig(dir);
+    assert.deepEqual(cfg.allowedHosts, ["acme.com"]);
+    // untouched fields keep defaults
+    assert.ok(cfg.sensitiveFiles.includes("**/.env*"));
+  });
+});
